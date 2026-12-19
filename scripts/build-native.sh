@@ -7,7 +7,7 @@ cd "$ROOT/engine"
 rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
 cargo install cargo-ndk --locked || true
 
-cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 build --release -p jyotish-ffi
+cargo ndk -P 26 -t arm64-v8a -t armeabi-v7a -t x86_64 build --release -p jyotish-ffi
 
 for abi in arm64-v8a armeabi-v7a x86_64; do
   case "$abi" in
