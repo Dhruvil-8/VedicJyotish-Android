@@ -17,6 +17,9 @@ android {
 
     buildTypes {
         release {
+            // Debug-signed so CI-published release APKs are installable (sideload/F-Droid style).
+            // For Play Store / in-place upgrades, replace with a persistent release keystore from CI secrets.
+            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
