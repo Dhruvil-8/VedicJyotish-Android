@@ -25,23 +25,12 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Install Android NDK r27c
-        run: |
-          SDK_MGR="$(command -v sdkmanager || echo "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager")"
-          if [ ! -x "$SDK_MGR" ]; then
-            SDK_MGR="$(find "$ANDROID_SDK_ROOT/cmdline-tools" -name sdkmanager -type f | head -n 1)"
-          fi
-          yes | "$SDK_MGR" --licenses >/dev/null 2>&1 || true
-          "$SDK_MGR" "ndk;27.2.12479018"
-
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
 
       - name: Build Rust native libraries (jyotish-ffi)
-        env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/27.2.12479018
         run: bash scripts/build-native.sh
 
       - name: Run unit tests & build APK
