@@ -19,12 +19,14 @@ for abi in arm64-v8a armeabi-v7a x86_64; do
   cp "$ROOT/engine/target/$triple/release/libjyotish_ffi.so" "$ROOT/app/src/main/jniLibs/$abi/"
 done
 
-cargo run -p jyotish-ffi --bin uniffi-bindgen -- generate \
-  --library "$ROOT/engine/target/aarch64-linux-android/release/libjyotish_ffi.so" \
-  --language kotlin \
-  --out-dir "$ROOT/engine/crates/jyotish-ffi/generated" \
-  --no-format
+if [ "${REGENERATE_BINDINGS:-0}" = "1" ] || [ ! -f "$ROOT/app/src/main/java/uniffi/jyotish_ffi/jyotish_ffi.kt" ]; then
+  cargo run -p jyotish-ffi --bin uniffi-bindgen -- generate \
+    --library "$ROOT/engine/target/aarch64-linux-android/release/libjyotish_ffi.so" \
+    --language kotlin \
+    --out-dir "$ROOT/engine/crates/jyotish-ffi/generated" \
+    --no-format
 
-mkdir -p "$ROOT/app/src/main/java/uniffi/jyotish_ffi"
-cp "$ROOT/engine/crates/jyotish-ffi/generated/uniffi/jyotish_ffi/"*.kt \
-   "$ROOT/app/src/main/java/uniffi/jyotish_ffi/"
+  mkdir -p "$ROOT/app/src/main/java/uniffi/jyotish_ffi"
+  cp "$ROOT/engine/crates/jyotish-ffi/generated/uniffi/jyotish_ffi/"*.kt \
+     "$ROOT/app/src/main/java/uniffi/jyotish_ffi/"
+fi
