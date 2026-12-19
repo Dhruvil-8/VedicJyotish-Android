@@ -1,0 +1,265 @@
+package com.example.vedicjyotish.ui.apple
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.vedicjyotish.data.astrology.OfflineJyotishRepository
+import com.example.vedicjyotish.data.astrology.OfflineProfileConfig
+import com.example.vedicjyotish.data.astrology.ProfileStore
+import com.example.vedicjyotish.theme.*
+
+@Composable
+fun SettingsScreen(
+    profileConfig: OfflineProfileConfig,
+    onConfigChanged: (OfflineProfileConfig) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val engineVer = remember { OfflineJyotishRepository.engineVersion(context) }
+    var showAyanamsaDialog by remember { mutableStateOf(false) }
+    var chartStyle by remember { mutableStateOf(ProfileStore.getDefaultChartStyle(context)) }
+    var cacheClearedBanner by remember { mutableStateOf(false) }
+
+    fun applyConfig(updated: OfflineProfileConfig) {
+        OfflineJyotishRepository.clearCaches()
+        ProfileStore.saveProfileConfig(context, updated)
+        onConfigChanged(updated)
+    }
+
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        item {
+            Text(
+                text = "Settings",
+                style = MaterialTheme.typography.displaySmall,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                text = "Classical Vedic calculation preferences",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        item {
+            VedicSectionHeader("Astronomical & Ayanamsa")
+            AppleGroupedCard {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            showAyanamsaDialog = true
+                        }
+                        .padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Ayanamsa",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            profileConfig.ayanamsa,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Icon(
+                        Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Spacer(Modifier.height(10.dp))
+                Text("Node Type (Rahu / Ketu)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(6.dp))
+                VedicSegmentedControl(
+                    options = listOf("Mean", "True"),
+                    selectedIndex = if (profileConfig.nodeType.equals("True", true)) 1 else 0,
+                    onOptionSelected = { idx ->
+                        applyConfig(profileConfig.copy(nodeType = if (idx == 1) "True" else "Mean"))
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(Modifier.height(14.dp))
+                Text("Sunrise / Sunset Calculation", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(6.dp))
+                VedicSegmentedControl(
+                    options = listOf("Civil (Standard)", "Vedic (Sun Center)"),
+                    selectedIndex = if (profileConfig.riseSetMode.equals("hindu", true)) 1 else 0,
+                    onOptionSelected = { idx ->
+                        applyConfig(profileConfig.copy(riseSetMode = if (idx == 1) "hindu" else "apparent"))
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        item {
+            VedicSectionHeader("Dashas & Divisional Charts")
+            AppleGroupedCard {
+                Text("Dasha Year Length", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(6.dp))
+                val dashaYearOptions = listOf("Sidereal 365.256", "True Solar", "Savana 360")
+                val dashaYearIdx = when {
+                    profileConfig.dashaYear.contains("Savana", true) -> 2
+                    profileConfig.dashaYear == "Sidereal365.256363004" -> 1
+                    else -> 0
+                }
+                VedicSegmentedControl(
+                    options = dashaYearOptions,
+                    selectedIndex = dashaYearIdx,
+                    onOptionSelected = { idx ->
+                        val v = when (idx) {
+                            1 -> "Sidereal365.256363004"
+                            2 -> "Savana360"
+                            else -> "MeanSidereal365.256364"
+                        }
+                        applyConfig(profileConfig.copy(dashaYear = v))
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(Modifier.height(14.dp))
+                Text("First Mahadasha Start", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(6.dp))
+                VedicSegmentedControl(
+                    options = listOf("From Birth Date", "Pre-Birth Balance"),
+                    selectedIndex = if (profileConfig.dashaStart.equals("pre_birth", true)) 1 else 0,
+                    onOptionSelected = { idx ->
+                        applyConfig(profileConfig.copy(dashaStart = if (idx == 1) "pre_birth" else "birth"))
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(Modifier.height(14.dp))
+                Text("D2 (Hora) Chart Method", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(6.dp))
+                VedicSegmentedControl(
+                    options = listOf("Traditional (Le/Cn)", "Uma Shambhu"),
+                    selectedIndex = if (profileConfig.d2Method == 1) 1 else 0,
+                    onOptionSelected = { idx ->
+                        applyConfig(profileConfig.copy(d2Method = if (idx == 1) 1 else 2))
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(Modifier.height(14.dp))
+                Text("Default Chart Style", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(6.dp))
+                VedicSegmentedControl(
+                    options = listOf("North Indian", "South Indian"),
+                    selectedIndex = if (chartStyle.equals("South", true)) 1 else 0,
+                    onOptionSelected = { idx ->
+                        val s = if (idx == 1) "South" else "North"
+                        chartStyle = s
+                        ProfileStore.setDefaultChartStyle(context, s)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        item {
+            VedicSectionHeader("App & Data")
+            AppleGroupedCard {
+                AppleKeyValueRow(label = "App Version", value = "1.0.0", singleLineValue = true)
+                AppleKeyValueRow(label = "Ephemeris", value = "Swiss Ephemeris", singleLineValue = true)
+                AppleKeyValueRow(label = "Privacy", value = "On-Device", valueColor = AppleGreen, showDivider = false, singleLineValue = true)
+
+                Spacer(Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        OfflineJyotishRepository.clearCaches()
+                        cacheClearedBanner = true
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(if (cacheClearedBanner) "Cache Cleared ✓" else "Refresh Calculations")
+                }
+            }
+        }
+
+        item { Spacer(Modifier.height(16.dp)) }
+    }
+
+    if (showAyanamsaDialog) {
+        val options = listOf("Lahiri", "Raman", "KP", "TrueChitra", "Yukteshwar", "TruePushya", "FaganBradley", "SuryaSiddhanta", "Tropical")
+        AlertDialog(
+            onDismissRequest = { showAyanamsaDialog = false },
+            title = { Text("Select Ayanamsa") },
+            text = {
+                Column {
+                    options.forEach { opt ->
+                        val isSelected = opt == profileConfig.ayanamsa
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    if (!isSelected) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                        applyConfig(profileConfig.copy(ayanamsa = opt))
+                                    }
+                                    showAyanamsaDialog = false
+                                }
+                                .padding(vertical = 10.dp, horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = opt,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            )
+                            if (isSelected) {
+                                Icon(
+                                    Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAyanamsaDialog = false }) { Text("Close") }
+            }
+        )
+    }
+}

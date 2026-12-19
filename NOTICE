@@ -1,0 +1,12 @@
+Vedic Jyotish Android
+=====================
+
+Licensed under the GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later).
+See LICENSE for the full license text.
+
+Attribution:
+- Calculation Engine (`engine/`): Rust rewrite of PyJHora ("Jagannatha Hora" logic by Sundar Sundaresan,
+  Open Astro Technologies) under AGPL-3.0-or-later.
+- Swiss Ephemeris: (c) Astrodienst (Alois Treindl et al.), distributed under AGPL-3.0-or-later
+  (including `sepl_18.se1` and `semo_18.se1` in `app/src/main/assets/ephe/`).
+- Geocoding (optional when online): Photon by Komoot (OpenStreetMap data).

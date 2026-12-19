@@ -1,0 +1,12 @@
+Vedic Jyotish is a fast, 100% offline Vedic Astrology (Jyotish), Panchanga, and Vedic Clock app powered by a native Rust calculation engine (jyotish-ffi) and Swiss Ephemeris.
+
+Features:
+* Live Vedic Clock & Home Screen Widget (Ishta Ghati, Vighati, Vipal, Prahar, Muhurta)
+* Daily Panchanga (Tithi, Nakshatra, Yoga, Karana, Vara, Sunrise/Sunset, Moonrise/Moonset)
+* Muhurta & Kaala Windows (Abhijit Muhurta, Rahu Kaal, Yamagandam, Gulika, Choghadiya, Shubha Hora)
+* Birth Charts (Kundli) in North & South Indian styles across all Divisional Charts (D1–D60)
+* Planetary Strengths (Shadbala, Bhava Bala, Sarvashtakavarga), Bhava Chalit, Sphutas & Jaimini Karakas
+* Dashas (Vimshottari Mahadasha/Antardasha, Yogini, Ashtottari, Chara, Kalachakra, Narayana)
+* Yogas & Doshas, Live Gochar Transits, Ashtakoota Guna Milan, Tajaka Varshaphal, Festivals & Eclipses
+* Offline city database + optional OpenStreetMap Photon search + AOSP LocationManager GPS + manual coordinates
+* Zero tracking, zero Google Play Services, AGPL-3.0-or-later open source

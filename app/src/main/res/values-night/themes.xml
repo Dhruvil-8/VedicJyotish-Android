@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Dark variant of the launch/window theme. Without this, dark-mode users
+      see a white flash on cold start (the light Material theme's window
+      background) before Compose draws the dark UI.
+    -->
+    <style name="Theme.VedicJyotish" parent="android:Theme.Material.NoActionBar" />
+</resources>

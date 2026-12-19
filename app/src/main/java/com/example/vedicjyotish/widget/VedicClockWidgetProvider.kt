@@ -1,0 +1,162 @@
+package com.example.vedicjyotish.widget
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.util.Log
+import android.widget.RemoteViews
+import com.example.vedicjyotish.MainActivity
+import com.example.vedicjyotish.R
+import com.example.vedicjyotish.data.astrology.OfflineJyotishRepository
+import com.example.vedicjyotish.data.astrology.ProfileStore
+import com.example.vedicjyotish.data.astrology.arr
+import com.example.vedicjyotish.data.astrology.intVal
+import com.example.vedicjyotish.data.astrology.obj
+import com.example.vedicjyotish.data.astrology.str
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import java.util.Calendar
+import java.util.Locale
+
+class VedicClockWidgetProvider : AppWidgetProvider() {
+
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        for (appWidgetId in appWidgetIds) {
+            updateAppWidget(context, appWidgetManager, appWidgetId)
+        }
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        if (intent.action == ACTION_REFRESH) {
+            val appWidgetManager = AppWidgetManager.getInstance(context)
+            val thisWidget = ComponentName(context, VedicClockWidgetProvider::class.java)
+            val allWidgetIds = appWidgetManager.getAppWidgetIds(thisWidget)
+            for (id in allWidgetIds) {
+                updateAppWidget(context, appWidgetManager, id)
+            }
+        }
+    }
+
+    companion object {
+        const val ACTION_REFRESH = "com.example.vedicjyotish.widget.ACTION_REFRESH"
+        private const val TAG = "VedicClockWidget"
+
+        fun updateAppWidget(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int) {
+            try {
+                val (city, tz, coords) = ProfileStore.getClockLocation(context)
+                val (lat, lon) = coords
+                val riseSetMode = ProfileStore.loadProfileConfig(context).riseSetMode
+
+                val now = Calendar.getInstance()
+                val dateStr = String.format(
+                    Locale.US,
+                    "%02d/%02d/%04d",
+                    now.get(Calendar.DAY_OF_MONTH),
+                    now.get(Calendar.MONTH) + 1,
+                    now.get(Calendar.YEAR)
+                )
+                val timeStr = String.format(
+                    Locale.US,
+                    "%02d:%02d",
+                    now.get(Calendar.HOUR_OF_DAY),
+                    now.get(Calendar.MINUTE)
+                )
+
+                val p = runBlocking(Dispatchers.Default) {
+                    OfflineJyotishRepository.computePanchanga(
+                        context = context,
+                        date = dateStr,
+                        time = timeStr,
+                        lat = lat,
+                        lon = lon,
+                        tz = tz,
+                        placeName = city.substringBefore(","),
+                        riseSetMode = riseSetMode
+                    )
+                }
+
+                val vt = p.obj("vedic_time")
+                val ghati = vt.intVal("ghati")
+                val vighati = vt.intVal("vighati")
+                val vipal = vt.intVal("vipal")
+                val praharName = vt.str("prahar_sanskrit", vt.str("prahar_name", "Prahar"))
+                val muhurtaName = vt.str("muhurta_name", "Muhurta")
+                val muhurtaNum = vt.intVal("muhurta_num", 0)
+
+                val sunrise = p.str("sunrise", "--:--")
+                val sunset = p.str("sunset", "--:--")
+                val tithiName = p.obj("tithi").str("name")
+                val paksha = p.obj("tithi").str("paksha", "")
+                val nakName = p.obj("nakshatra").str("name")
+
+                val rahuArr = p.obj("kaala_windows").arr("rahu_kaalam")
+                val rahuText = if (rahuArr != null && rahuArr.size() >= 2) {
+                    "${rahuArr[0].asString} - ${rahuArr[1].asString}"
+                } else {
+                    "—"
+                }
+
+                val views = RemoteViews(context.packageName, R.layout.widget_vedic_clock)
+                views.setTextViewText(R.id.widget_txt_city, city.substringBefore(","))
+                views.setTextViewText(
+                    R.id.widget_txt_ishta_kala,
+                    String.format(Locale.US, "%02d:%02d:%02d Ghati", ghati, vighati, vipal)
+                )
+                views.setTextViewText(R.id.widget_txt_day_length, "Sunrise $sunrise • Sunset $sunset")
+
+                views.setTextViewText(R.id.widget_txt_muhurta_name, "$muhurtaName (#$muhurtaNum)")
+                views.setTextViewText(R.id.widget_txt_muhurta_time, praharName)
+                val isAbhijit = muhurtaName.contains("Abhijit", ignoreCase = true) ||
+                    muhurtaName.contains("Brahma", ignoreCase = true)
+                views.setTextViewText(
+                    R.id.widget_txt_muhurta_quality,
+                    if (isAbhijit) "Auspicious Muhurta" else "Muhurta $muhurtaNum / 30"
+                )
+                val muhurtaColor = if (isAbhijit) Color.parseColor("#248A3D") else Color.parseColor("#B86B11")
+                views.setTextColor(R.id.widget_txt_muhurta_name, muhurtaColor)
+                views.setTextColor(R.id.widget_txt_muhurta_quality, muhurtaColor)
+
+                views.setTextViewText(R.id.widget_txt_next_muhurta, "${p.str("vara")} • ${p.str("samvatsara")}")
+                views.setTextViewText(R.id.widget_txt_next_quality, "Offline")
+                views.setTextColor(R.id.widget_txt_next_quality, Color.parseColor("#248A3D"))
+
+                views.setTextViewText(
+                    R.id.widget_txt_tithi_nakshatra,
+                    "${if (paksha.isNotBlank()) "$paksha " else ""}$tithiName • $nakName"
+                )
+                views.setTextViewText(R.id.widget_txt_rahu_kalam, "Rahu: $rahuText")
+
+                val launchIntent = Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                }
+                val pendingLaunch = PendingIntent.getActivity(
+                    context,
+                    0,
+                    launchIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                views.setOnClickPendingIntent(R.id.widget_root, pendingLaunch)
+
+                val refreshIntent = Intent(context, VedicClockWidgetProvider::class.java).apply {
+                    action = ACTION_REFRESH
+                }
+                val pendingRefresh = PendingIntent.getBroadcast(
+                    context,
+                    1,
+                    refreshIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                views.setOnClickPendingIntent(R.id.widget_btn_refresh, pendingRefresh)
+
+                appWidgetManager.updateAppWidget(appWidgetId, views)
+            } catch (e: Throwable) {
+                Log.e(TAG, "Error updating Vedic Clock widget", e)
+            }
+        }
+    }
+}

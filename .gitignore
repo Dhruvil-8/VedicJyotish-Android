@@ -1,0 +1,21 @@
+*.iml
+.gradle
+/local.properties
+/.idea
+.DS_Store
+/build
+/app/build
+/captures
+.externalNativeBuild
+.cxx
+.kotlin
+*.apk
+*.aab
+*.jks
+*.keystore
+*.log
+.env
+# F-Droid builds native Rust .so libraries from engine/ source
+/app/src/main/jniLibs/
+/engine/target/
+/engine/crates/jyotish-ffi/generated/
