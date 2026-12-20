@@ -5,6 +5,10 @@
 - **Backend Calculation Engine**: [Dhruvil-8/vedic-jyotish](https://github.com/Dhruvil-8/vedic-jyotish)
 - **Original Web & Full-Stack Project**: [Dhruvil-8/VedicJyotish](https://github.com/Dhruvil-8/VedicJyotish)
 
+## Download — Early Beta
+
+`v1.0.0` is an **early beta** release: features and calculations may change between versions, and bugs are expected — please treat it as work in progress and report issues you find. Download the latest signed APK from [GitHub Releases](https://github.com/Dhruvil-8/VedicJyotish-Android/releases/latest) (`app-release.apk` recommended).
+
 ## Features
 - **Live Vedic Clock & Home Screen Widget**: Ishta Ghati / Vighati / Vipal, Prahar, Muhurta, Sunrise/Sunset.
 - **Panchanga & Muhurta**: Tithi, Nakshatra, Yoga, Karana, Vara, Rahu Kaal, Yamagandam, Gulikai, Abhijit Muhurta, Choghadiya, Shubha Hora, Vratha observances.
