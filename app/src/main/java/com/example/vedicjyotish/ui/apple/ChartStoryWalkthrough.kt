@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.vedicjyotish.data.astrology.SavedBirthProfile
+import com.example.vedicjyotish.data.astrology.resolveKeyYogas
 import com.example.vedicjyotish.data.astrology.arr
 import com.example.vedicjyotish.data.astrology.bool
 import com.example.vedicjyotish.data.astrology.intVal
@@ -165,42 +166,32 @@ fun ChartStoryWalkthrough(
         }
     }
 
-    val houses = buildChartHouses(chart, varga = "D1")
+    val houses = remember(chart) { buildChartHouses(chart, varga = "D1") }
     val h10 = houses.find { it.houseNumber == 10 }
     val h7 = houses.find { it.houseNumber == 7 }
     val h2 = houses.find { it.houseNumber == 2 }
     val h11 = houses.find { it.houseNumber == 11 }
     val h6 = houses.find { it.houseNumber == 6 }
     val h8 = houses.find { it.houseNumber == 8 }
-    val d9Lagna = fullSignName(chart.obj("divisional_charts")?.obj("D9")?.obj("lagna").str("sign", ""))
-
-    // Extract top yoga names from real calculated yogas (same lookup path as KundliScreen)
-    val yogasWrapper = chart.obj("yogas")
-    val yogaArr = yogasWrapper?.obj("yogas_engine_raw")?.arr("classical_yogas")
-        ?: chart.arr("yogas")
-        ?: yogasWrapper?.arr("classical")
-        ?: yogasWrapper?.arr("yogas")
-    val topYogas = buildList {
-        if (yogaArr != null) {
-            for (i in 0 until minOf(yogaArr.size(), 3)) {
-                val el = yogaArr[i]
-                val name = if (el.isJsonObject) {
-                    el.asJsonObject.str("name", el.asJsonObject.str("yoga", ""))
-                } else el.asString
-                val clean = name.replace("_", " ").trim()
-                if (clean.isNotBlank()) add(clean)
-            }
-        }
+    val d9Lagna = remember(chart) {
+        fullSignName(chart.obj("divisional_charts")?.obj("D9")?.obj("lagna").str("sign", ""))
     }
 
+    // Key yogas from shared Rust interpretation cards (Raja/Mahapurusha/notable, with fallback)
+    val resolvedYogas = remember(chart) { resolveKeyYogas(chart) }
+    val topYogas = remember(resolvedYogas) { resolvedYogas.items.take(3).map { it.title } }
+
     // Index D1 planetary_table rows by planet name
-    val planetByName = mutableMapOf<String, JsonObject>()
-    val pRows = chart.arr("planetary_table")
-    if (pRows != null) {
-        for (i in 0 until pRows.size()) {
-            val po = pRows[i].asJsonObject
-            planetByName[po.str("name").trim()] = po
+    val planetByName = remember(chart) {
+        val map = mutableMapOf<String, JsonObject>()
+        val pRows = chart.arr("planetary_table")
+        if (pRows != null) {
+            for (i in 0 until pRows.size()) {
+                val po = pRows[i].asJsonObject
+                map[po.str("name").trim()] = po
+            }
         }
+        map
     }
 
     fun planetCard(
@@ -415,10 +406,12 @@ fun ChartStoryWalkthrough(
         ),
         StorySlide(
             eyebrow = "14 / 15 • SPECIAL YOGAS",
-            title = if (topYogas.isNotEmpty()) "${yogaArr?.size() ?: topYogas.size} Yogas Found" else "Your Chart Patterns",
+            title = if (resolvedYogas.items.isNotEmpty()) {
+                if (resolvedYogas.usingFallback) "${resolvedYogas.items.size} Top Detected Yogas" else "${resolvedYogas.items.size} Key Yogas"
+            } else "Your Chart Patterns",
             highlight = if (topYogas.isNotEmpty()) topYogas.first() else "Planetary combinations",
             body = if (topYogas.isNotEmpty()) {
-                "Key combinations active in your chart include: ${topYogas.joinToString(", ")}. Yogas show where planets team up to amplify specific talents or themes."
+                "Key combinations detected in your chart include: ${topYogas.joinToString(", ")}. Yogas show where planets team up to amplify specific talents or themes."
             } else {
                 "Open the Yogas tab to see how planets connect and support each other in your chart."
             },

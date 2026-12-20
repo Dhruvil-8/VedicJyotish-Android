@@ -7,6 +7,30 @@ See LICENSE for the full license text.
 Attribution:
 - Calculation Engine (`engine/`): Rust rewrite of PyJHora ("Jagannatha Hora" logic by Sundar Sundaresan,
   Open Astro Technologies) under AGPL-3.0-or-later.
+- Classical interpretation reference texts (`engine/crates/jyotish-interpret/data/classical_interpretations.json`):
+  adapted from PyJHora language resources (`prediction_msgs_en.json`, `yoga_msgs_en.json`,
+  `raja_yoga_msgs_en.json`, `dosha_msgs_en.json`) under AGPL-3.0-or-later, (c) Open Astro
+  Technologies, USA / Sundar Sundaresan.
+- Sign metadata (`sign_properties` in `classical_interpretations.json`): adapted from VedAstro
+  (`Library/Data/Enum/SignProperties.cs`, https://github.com/VedAstro/VedAstro) under the MIT License:
+
+    Copyright (c) 2014–2022 VedAstro @ VedAstro.org
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy of this software
+    and associated documentation files (the "Software"), to deal in the Software without
+    restriction, including without limitation the rights to use, copy, modify, merge, publish,
+    distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
+    Software is furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all copies or
+    substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
+    BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+    NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+    DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
 - Swiss Ephemeris: (c) Astrodienst (Alois Treindl et al.), distributed under AGPL-3.0-or-later
   (including `sepl_18.se1` and `semo_18.se1` in `app/src/main/assets/ephe/`).
 - Geocoding (optional when online): Photon by Komoot (OpenStreetMap data).

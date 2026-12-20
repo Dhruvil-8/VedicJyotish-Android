@@ -240,6 +240,19 @@ fun DashasAndYogasScreen(
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                    val activeDashaSummary = chart.obj("interpretations")
+                                        ?.obj("dasha_cards")
+                                        ?.obj(activeMdLord)
+                                        ?.str("summary_short", "")
+                                        .orEmpty()
+                                    if (activeDashaSummary.isNotBlank()) {
+                                        Spacer(Modifier.height(8.dp))
+                                        Text(
+                                            text = activeDashaSummary,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -289,7 +302,8 @@ fun DashasAndYogasScreen(
                                             ),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
-                                        val dashaInterp = chart.obj("interpretations")?.obj("dashas")?.str(lord).orEmpty()
+                                        val dashaInterp = chart.obj("interpretations")?.obj("dasha_cards")?.obj(lord)?.str("summary_short", "").orEmpty()
+                                            .ifBlank { chart.obj("interpretations")?.obj("dashas")?.str(lord, "").orEmpty() }
                                         if (dashaInterp.isNotBlank()) {
                                             Text(
                                                 text = dashaInterp,

@@ -202,7 +202,7 @@ fun SettingsScreen(
         item {
             VedicSectionHeader("App & Data")
             AppleGroupedCard {
-                AppleKeyValueRow(label = "App Version", value = "1.0.0", singleLineValue = true)
+                AppleKeyValueRow(label = "App Version", value = "1.0.1", singleLineValue = true)
                 AppleKeyValueRow(label = "Ephemeris", value = "Swiss Ephemeris", singleLineValue = true)
                 AppleKeyValueRow(label = "Privacy", value = "On-Device", valueColor = AppleGreen, showDivider = true, singleLineValue = true)
                 Row(

@@ -3,6 +3,7 @@ package com.example.vedicjyotish.ui.apple
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -664,72 +665,114 @@ fun KundliScreen(
                 }
 
                 3 -> {
-                    // Yogas & Doshas (moved here from Dashas)
+                    // Key classical yogas + Dosha checks (card-ready Rust interpretations)
                     item(key = "yogas_list") {
-                        val yogasWrapper = chart.obj("yogas")
-                        val yogas = yogasWrapper.obj("yogas_engine_raw").arr("classical_yogas")
-                            ?: chart.arr("yogas")
-                            ?: yogasWrapper.arr("classical")
-                            ?: yogasWrapper.arr("yogas")
-                        VedicSectionHeader("Detected Yogas")
-                        AppleGroupedCard {
-                            if (yogas == null || yogas.size() == 0) {
-                                Text(
-                                    "No classical yogas flagged for this chart.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                        val yogaCards = resolveKeyYogas(chart)
+                        VedicSectionHeader(
+                            if (yogaCards.usingFallback) "Top Detected Yogas" else "Key Classical Yogas"
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            if (yogaCards.items.isEmpty()) {
+                                AppleGroupedCard {
+                                    Text(
+                                        "No classical yoga combination is highlighted for this chart.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             } else {
-                                val limit = minOf(yogas.size(), 30)
-                                for (i in 0 until limit) {
-                                    val y = yogas[i].asJsonObject
-                                    val planetsArr = y.arr("planets")
-                                    val planetsStr = if (planetsArr != null && planetsArr.size() > 0) {
-                                        "Planets: " + (0 until planetsArr.size()).joinToString(", ") { planetsArr[it].asString }
-                                    } else ""
-                                    val desc = y.str("description", planetsStr)
-                                    val rawName = y.str("name", "Yoga")
-                                    val cleanYogaName = rawName
-                                        .replace("_", " ")
-                                        .split(" ")
-                                        .filter { it.isNotBlank() }
-                                        .joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
-                                        .ifBlank { "Yoga" }
-                                    Column(modifier = Modifier.padding(vertical = 8.dp)) {
-                                        Text(
-                                            text = cleanYogaName,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                        if (desc.isNotBlank()) {
+                                yogaCards.items.forEach { yc ->
+                                    AppleGroupedCard {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
                                             Text(
-                                                text = desc,
+                                                text = yc.title,
+                                                modifier = Modifier.weight(1f),
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            VedicBadge(
+                                                text = if (yogaCards.usingFallback) "Top ${yogaCards.items.size}" else "Key Yoga",
+                                                accentColor = AppleVedicAccent
+                                            )
+                                        }
+                                        Spacer(Modifier.height(3.dp))
+                                        Text(
+                                            text = yc.category,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        if (yc.summary.isNotBlank()) {
+                                            Spacer(Modifier.height(6.dp))
+                                            Text(
+                                                text = yc.summary,
                                                 style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                        if (yc.planets.isNotEmpty()) {
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(
+                                                text = "Planets: ${yc.planets.joinToString(", ")}",
+                                                style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
-                                        val yogaInterp = chart.obj("interpretations")?.obj("yogas")?.str(rawName).orEmpty()
-                                        if (yogaInterp.isNotBlank()) {
-                                            Spacer(Modifier.height(3.dp))
-                                            Text(
-                                                text = yogaInterp,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f)
-                                            )
-                                        }
-                                        if (i < limit - 1) {
+                                        if (yc.strengthNote.isNotBlank() || yc.cancellationNote.isNotBlank()) {
                                             Spacer(Modifier.height(8.dp))
-                                            HorizontalDivider(thickness = 0.5.dp)
+                                            Surface(
+                                                color = AppleOrange.copy(alpha = 0.08f),
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Column(modifier = Modifier.padding(10.dp)) {
+                                                    Text(
+                                                        text = "Chart Strength Check (our analysis)",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = AppleOrange
+                                                    )
+                                                    if (yc.strengthNote.isNotBlank()) {
+                                                        Spacer(Modifier.height(2.dp))
+                                                        Text(
+                                                            text = yc.strengthNote,
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.onSurface
+                                                        )
+                                                    }
+                                                    if (yc.cancellationNote.isNotBlank()) {
+                                                        Spacer(Modifier.height(2.dp))
+                                                        Text(
+                                                            text = yc.cancellationNote,
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        if (yc.rule.isNotBlank()) {
+                                            Spacer(Modifier.height(6.dp))
+                                            Text(
+                                                text = "Rule: ${yc.rule}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                         }
                                     }
                                 }
                             }
                         }
+                        Spacer(Modifier.height(4.dp))
                     }
 
                     item(key = "doshas_list") {
                         val doshasOuter = chart.obj("doshas")
                         val doshas = doshasOuter.obj("doshas") ?: doshasOuter
+                        val doshaCards = chart.obj("interpretations")?.obj("dosha_cards")
                         VedicSectionHeader("Dosha Checks")
                         AppleGroupedCard {
                             if (doshas != null) {
@@ -743,6 +786,16 @@ fun KundliScreen(
                                         el.isJsonObject -> el.asJsonObject.bool("present")
                                         else -> false
                                     }
+                                    val doshaCard = doshaCards?.obj(k)
+                                    val cardStatus = doshaCard?.str("status", "").orEmpty()
+                                    val statusLabel = doshaCard?.str("status_label", "").orEmpty()
+                                        .ifBlank { if (present) "Present" else "Absent" }
+                                    val statusColor = when (cardStatus) {
+                                        "not_present" -> AppleGreen
+                                        "present_with_exceptions" -> AppleOrange
+                                        "present" -> AppleRed
+                                        else -> if (present) AppleRed else AppleGreen
+                                    }
                                     val cleanDoshaLabel = k
                                         .replace("_", " ")
                                         .split(" ")
@@ -751,14 +804,15 @@ fun KundliScreen(
                                     Column {
                                         AppleKeyValueRow(
                                             label = cleanDoshaLabel,
-                                            value = if (present) "Present" else "Absent",
-                                            valueColor = if (present) AppleRed else AppleGreen,
+                                            value = statusLabel,
+                                            valueColor = statusColor,
                                             showDivider = false
                                         )
-                                        val doshaInterp = chart.obj("interpretations")?.obj("doshas")?.str(k).orEmpty()
-                                        if (doshaInterp.isNotBlank()) {
+                                        val cardSummary = doshaCard?.str("summary_short", "").orEmpty()
+                                            .ifBlank { chart.obj("interpretations")?.obj("doshas")?.str(k, "").orEmpty() }
+                                        if (cardSummary.isNotBlank()) {
                                             Text(
-                                                text = doshaInterp,
+                                                text = cardSummary,
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.padding(bottom = 8.dp)
@@ -948,6 +1002,13 @@ fun KundliScreen(
 
     // House Inspector Dialog
     inspectedHouse?.let { hd ->
+        val interpretations = chartJson?.obj("interpretations")
+        val selectedHouseKey = hd.houseNumber.toString()
+        val houseCard = if (selectedVarga == "D1") interpretations?.obj("houses")?.obj(selectedHouseKey) else null
+        val houseCardSummary = houseCard?.obj("card")?.str("summary_short", "").orEmpty()
+        val houseLord = if (selectedVarga == "D1") interpretations?.obj("house_lords")?.obj(selectedHouseKey) else null
+        val lordSummary = houseLord?.obj("card")?.str("summary_short", "").orEmpty()
+            .ifBlank { houseLord?.str("summary", "").orEmpty() }
         AlertDialog(
             onDismissRequest = { inspectedHouse = null },
             title = { Text("House ${hd.houseNumber} • ${hd.sign}") },
@@ -965,23 +1026,31 @@ fun KundliScreen(
                     "\n\nLive Gochar (Transits):\n" + hd.transitPlanets.joinToString("\n") { p ->
                         val retro = if (p.isRetrograde) " [R]" else ""
                         val deg = p.signDegree?.let { " (${String.format(Locale.US, "%.2f°", it)})" } ?: ""
-                        "· ${p.name}$retro$deg"
+                        "• ${p.name}$retro$deg"
                     }
                 } else ""
-                val vargaHouseMeaning = chartJson?.obj("interpretations")
+                val vargaHouseMeaning = interpretations
                     ?.obj("house_meanings")
                     ?.obj(selectedVarga)
-                    ?.str(hd.houseNumber.toString())
+                    ?.str(selectedHouseKey, "")
                     ?.takeIf { it.isNotBlank() }
-                    ?: chartJson?.obj("interpretations")
-                        ?.obj("house_meanings")
-                        ?.obj("D1")
-                        ?.str(hd.houseNumber.toString())
-                        .orEmpty()
-                val plainWords = if (vargaHouseMeaning.isNotBlank()) {
-                    "\n\nIn $selectedVarga:\nHouse ${hd.houseNumber} (${hd.sign}) governs $vargaHouseMeaning"
-                } else ""
-                Text(natalList + transitList + plainWords, style = MaterialTheme.typography.bodyMedium)
+                    ?: interpretations?.obj("house_meanings")?.obj("D1")?.str(selectedHouseKey, "").orEmpty()
+                val plainWords = buildString {
+                    if (houseCardSummary.isNotBlank()) {
+                        append("\n\n$houseCardSummary")
+                    } else if (vargaHouseMeaning.isNotBlank()) {
+                        append("\n\nIn $selectedVarga:\nHouse ${hd.houseNumber} (${hd.sign}) governs $vargaHouseMeaning")
+                    }
+                    if (selectedVarga == "D1" && lordSummary.isNotBlank()) {
+                        append("\n\nHouse Lord in D1: ")
+                        val headline = houseLord?.str("headline", "").orEmpty()
+                        if (headline.isNotBlank()) append("$headline\n")
+                        append(lordSummary)
+                    }
+                }
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(natalList + transitList + plainWords, style = MaterialTheme.typography.bodyMedium)
+                }
             },
             confirmButton = {
                 TextButton(onClick = { inspectedHouse = null }) { Text("Done") }
@@ -1004,6 +1073,23 @@ fun KundliScreen(
             if (p.bool("combust")) add("Combust")
         }.joinToString(" • ").ifBlank { "Direct" }
 
+        val plInterp = chartJson?.obj("interpretations")?.obj("planets")?.obj(pName)
+        val card = plInterp?.obj("card")
+        val summary = card?.str("summary_short", "").orEmpty()
+            .ifBlank { plInterp?.str("summary", "").orEmpty() }
+        val statusLabel = card?.str("status_label", "").orEmpty()
+        val themes = card?.arr("themes")?.let { a ->
+            (0 until a.size()).mapNotNull { i -> a[i]?.takeIf { it.isJsonPrimitive }?.asString }
+        }.orEmpty()
+        val factors = card?.arr("factors")
+        val classicalRef = card?.str("classical_reference", "").orEmpty()
+            .ifBlank { plInterp?.str("classical_house_reference", "").orEmpty() }
+        val houseLord = chartJson?.obj("interpretations")?.obj("house_lords")?.obj(house.toString())
+        val lordHeadline = houseLord?.str("headline", "").orEmpty()
+        val lordSummary = houseLord?.obj("card")?.str("summary_short", "").orEmpty()
+            .ifBlank { houseLord?.str("summary", "").orEmpty() }
+        var showClassicalRef by remember(pName) { mutableStateOf(false) }
+
         ModalBottomSheet(
             onDismissRequest = { inspectedPlanet = null },
             containerColor = MaterialTheme.colorScheme.surface
@@ -1011,6 +1097,7 @@ fun KundliScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 28.dp)
             ) {
@@ -1045,35 +1132,115 @@ fun KundliScreen(
                         showDivider = false
                     )
                 }
-                val plInterp = chartJson?.obj("interpretations")?.obj("planets")?.obj(pName)
-                val summary = plInterp?.str("summary").orEmpty()
-                if (summary.isNotBlank()) {
+                if (summary.isNotBlank() || themes.isNotEmpty() || factors != null || lordSummary.isNotBlank() || classicalRef.isNotBlank()) {
                     Spacer(Modifier.height(12.dp))
                     Surface(
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
                         shape = RoundedCornerShape(14.dp)
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
-                            Text(
-                                text = plInterp?.str("headline", "In Plain Words").orEmpty(),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = summary,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            val mods = plInterp?.arr("modifiers")
-                            if (mods != null && mods.size() > 0) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = plInterp?.str("headline", "In Plain Words").orEmpty(),
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                if (statusLabel.isNotBlank()) {
+                                    Spacer(Modifier.width(8.dp))
+                                    VedicBadge(text = statusLabel, accentColor = AppleVedicAccent)
+                                }
+                            }
+                            if (summary.isNotBlank()) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = summary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            if (themes.isNotEmpty()) {
                                 Spacer(Modifier.height(6.dp))
-                                for (mi in 0 until mods.size()) {
+                                Text(
+                                    text = themes.joinToString(" • "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            if (factors != null && factors.size() > 0) {
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    text = "Chart factors",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                for (fi in 0 until factors.size()) {
+                                    val fEl = factors[fi]
+                                    if (fEl == null || !fEl.isJsonObject) continue
+                                    val f = fEl.asJsonObject
+                                    val fLabel = f.str("label", "")
+                                    val fValue = f.str("value", "")
+                                    if (fValue.isNotBlank()) {
+                                        Text(
+                                            text = if (fLabel.isNotBlank()) "$fLabel: $fValue" else fValue,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.86f)
+                                        )
+                                    }
+                                }
+                            }
+                            if (lordSummary.isNotBlank()) {
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    text = "House Lord in D1",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (lordHeadline.isNotBlank()) {
                                     Text(
-                                        text = "• ${mods[mi].asString}",
+                                        text = lordHeadline,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                Text(
+                                    text = lordSummary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            if (classicalRef.isNotBlank()) {
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    text = if (showClassicalRef) "Hide classical placement reference" else "View classical placement reference",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.clickable { showClassicalRef = !showClassicalRef }
+                                )
+                                if (showClassicalRef) {
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = classicalRef,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                }
+                            }
+                            if (card == null) {
+                                val mods = plInterp?.arr("modifiers")
+                                if (mods != null && mods.size() > 0) {
+                                    Spacer(Modifier.height(6.dp))
+                                    for (mi in 0 until mods.size()) {
+                                        Text(
+                                            text = "• ${mods[mi].asString}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
                             }
                         }

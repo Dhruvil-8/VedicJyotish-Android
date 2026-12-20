@@ -246,7 +246,10 @@ object ChartExportHelper {
     }
 
     fun shareJson(context: Context, chart: JsonObject, profile: SavedBirthProfile) {
-        val pretty = GsonBuilder().setPrettyPrinting().create().toJson(chart)
+        // Interpretation cards are UI-only; keep JSON exports to calculation data.
+        val export = chart.deepCopy()
+        export.remove("interpretations")
+        val pretty = GsonBuilder().setPrettyPrinting().create().toJson(export)
         shareText(context, "Vedic Chart JSON — ${profile.name}", pretty)
     }
 
