@@ -206,15 +206,20 @@ fun AppleKundliChart(
     onHouseClick: (ChartHouseData) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    if (style.equals("South", ignoreCase = true)) {
-        SouthIndianGridChart(
+    when {
+        style.equals("South", ignoreCase = true) -> SouthIndianGridChart(
             houses = houses,
             vargaLabel = vargaLabel,
             onHouseClick = onHouseClick,
             modifier = modifier
         )
-    } else {
-        NorthIndianDiamondChart(
+        style.equals("East", ignoreCase = true) -> EastIndianBengaliChart(
+            houses = houses,
+            vargaLabel = vargaLabel,
+            onHouseClick = onHouseClick,
+            modifier = modifier
+        )
+        else -> NorthIndianDiamondChart(
             houses = houses,
             onHouseClick = onHouseClick,
             modifier = modifier
@@ -470,6 +475,134 @@ private fun SouthIndianGridChart(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Traditional East Indian (Bengali) 3×3 Kundli chart with fixed signs
+ * (Aries at top-center, moving counter-clockwise around the outer 8 cells).
+ */
+@Composable
+private fun EastIndianBengaliChart(
+    houses: List<ChartHouseData>,
+    vargaLabel: String,
+    onHouseClick: (ChartHouseData) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val lineColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val bySign = houses.associateBy { it.signNumber }
+
+    // 3x3 cells: (row, col) -> sign numbers (corners hold two triangular signs)
+    val grid: List<List<List<Int>>> = listOf(
+        listOf(listOf(2, 3), listOf(1), listOf(12, 11)),
+        listOf(listOf(4), emptyList(), listOf(10)),
+        listOf(listOf(5, 6), listOf(7), listOf(8, 9))
+    )
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .aspectRatio(1f)
+            .clip(RoundedCornerShape(18.dp))
+            .background(surfaceColor)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
+    ) {
+        for (r in 0..2) {
+            Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                for (c in 0..2) {
+                    val signs = grid[r][c]
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .border(0.5.dp, lineColor)
+                            .padding(4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (signs.isEmpty()) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = vargaLabel,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 16.sp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = "East",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        } else if (signs.size == 1) {
+                            val hd = bySign[signs[0]] ?: ChartHouseData(signs[0], SIGN_NAMES[signs[0] - 1], signs[0])
+                            EastSignCell(hd = hd, onClick = { onHouseClick(hd) }, modifier = Modifier.fillMaxSize())
+                        } else {
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                signs.forEachIndexed { idx, sNo ->
+                                    val hd = bySign[sNo] ?: ChartHouseData(sNo, SIGN_NAMES[sNo - 1], sNo)
+                                    EastSignCell(
+                                        hd = hd,
+                                        onClick = { onHouseClick(hd) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxWidth()
+                                            .then(
+                                                if (idx == 0) Modifier.border(0.4.dp, lineColor.copy(alpha = 0.5f)) else Modifier
+                                            )
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EastSignCell(
+    hd: ChartHouseData,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clickable(onClick = onClick)
+            .padding(horizontal = 3.dp, vertical = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(
+            text = "${SIGN_ABBR.getOrElse(hd.signNumber - 1) { "" }.uppercase()}${if (hd.houseNumber == 1) " • Asc" else ""}",
+            fontSize = 8.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (hd.houseNumber == 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
+        )
+        if (hd.planets.isNotEmpty()) {
+            Text(
+                text = hd.planets.joinToString(" ") { if (it.isRetrograde) "${it.shortName}*" else it.shortName },
+                fontSize = 10.sp,
+                lineHeight = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (hd.transitPlanets.isNotEmpty()) {
+            Text(
+                text = hd.transitPlanets.joinToString(" ") { if (it.isRetrograde) "·${it.shortName}*" else "·${it.shortName}" },
+                fontSize = 8.5.sp,
+                lineHeight = 10.sp,
+                color = Color(0xFF007AFF),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

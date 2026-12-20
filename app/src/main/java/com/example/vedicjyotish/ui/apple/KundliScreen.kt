@@ -58,6 +58,7 @@ fun KundliScreen(
     var showProfileSheet by remember { mutableStateOf(false) }
     var showAddProfileDialog by remember { mutableStateOf(false) }
     var editingProfile by remember { mutableStateOf<SavedBirthProfile?>(null) }
+    var showStoryWalkthrough by remember { mutableStateOf(false) }
     val todayStr = remember {
         val cal = java.util.Calendar.getInstance()
         String.format(
@@ -69,15 +70,37 @@ fun KundliScreen(
     }
 
     LaunchedEffect(activeProfile, profileConfig) {
-        isLoading = true
+        val cacheKey = "chart_${activeProfile.id}_${profileConfig.hashCode()}.json"
+        val cacheFile = java.io.File(context.cacheDir, cacheKey)
+        // Instant launch: show cached chart immediately while refreshing in background
+        val cachedObj = runCatching {
+            if (cacheFile.exists()) {
+                com.google.gson.JsonParser.parseString(cacheFile.readText()).asJsonObject
+            } else null
+        }.getOrNull()
+        if (cachedObj != null) {
+            chartJson = cachedObj
+            isLoading = false
+        } else {
+            isLoading = true
+        }
         errorMsg = null
         d2OverrideJson = null
         runCatching {
             val birth = activeProfile.toBirthInput()
             val c = OfflineJyotishRepository.computeChartComplete(context, birth, profileConfig)
             chartJson = c
+            runCatching { cacheFile.writeText(c.toString()) }
+            val prefs = context.getSharedPreferences("vedic_story_prefs", android.content.Context.MODE_PRIVATE)
+            val seenKey = "seen_${activeProfile.id}"
+            if (!prefs.getBoolean(seenKey, false)) {
+                prefs.edit().putBoolean(seenKey, true).apply()
+                showStoryWalkthrough = true
+            }
         }.onFailure {
-            errorMsg = it.message ?: "Calculation failed"
+            if (chartJson == null) {
+                errorMsg = it.message ?: "Calculation failed"
+            }
         }
         isLoading = false
     }
@@ -288,25 +311,29 @@ fun KundliScreen(
                                 if (s.isNotBlank()) "$s ${String.format(Locale.US, "%.2f°", d)}" else ""
                             }
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Text(
                                     "$selectedVarga Chart",
-                                    style = MaterialTheme.typography.titleMedium
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1
                                 )
                                 if (vargaLagna.isNotBlank()) {
                                     Text(
                                         "Lagna: $vargaLagna",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1
                                     )
                                 }
                             }
+                            Spacer(Modifier.height(8.dp))
                             Row(
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
@@ -316,18 +343,26 @@ fun KundliScreen(
                                         haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                                         showTransitsOnChart = !showTransitsOnChart
                                     },
-                                    label = { Text("Gochar", fontSize = 12.sp) },
+                                    label = { Text("Gochar", fontSize = 12.sp, maxLines = 1) },
                                     shape = RoundedCornerShape(12.dp)
                                 )
                                 VedicSegmentedControl(
-                                    options = listOf("North", "South"),
-                                    selectedIndex = if (chartStyle.equals("South", true)) 1 else 0,
+                                    options = listOf("North", "South", "East"),
+                                    selectedIndex = when {
+                                        chartStyle.equals("South", true) -> 1
+                                        chartStyle.equals("East", true) -> 2
+                                        else -> 0
+                                    },
                                     onOptionSelected = { idx ->
-                                        val s = if (idx == 1) "South" else "North"
+                                        val s = when (idx) {
+                                            1 -> "South"
+                                            2 -> "East"
+                                            else -> "North"
+                                        }
                                         chartStyle = s
                                         ProfileStore.setDefaultChartStyle(context, s)
                                     },
-                                    modifier = Modifier.width(128.dp)
+                                    modifier = Modifier.weight(1f)
                                 )
                             }
                         }
@@ -367,6 +402,86 @@ fun KundliScreen(
                                 inspectedHouse = hd
                             }
                         )
+
+                        Spacer(Modifier.height(8.dp))
+
+                        val interp = chart.obj("interpretations")
+                        val vargaDesc = interp?.obj("varga_principles")?.str(selectedVarga).orEmpty()
+                        if (vargaDesc.isNotBlank()) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.06f),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = vargaDesc,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(10.dp))
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            AssistChip(
+                                onClick = { showStoryWalkthrough = true },
+                                label = { Text("Story", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+                            )
+                            AssistChip(
+                                onClick = { ChartExportHelper.copyForAi(context, chart, activeProfile) },
+                                label = { Text("Copy AI", fontSize = 12.sp) }
+                            )
+                            AssistChip(
+                                onClick = { ChartExportHelper.shareTxt(context, chart, activeProfile) },
+                                label = { Text("TXT", fontSize = 12.sp) }
+                            )
+                            AssistChip(
+                                onClick = { ChartExportHelper.printPdf(context, chart, activeProfile) },
+                                label = { Text("PDF", fontSize = 12.sp) }
+                            )
+                        }
+
+                        // Sade Sati Status Card (compact, beginner-friendly)
+                        val sadeObj = chart.obj("sade_sati")
+                        if (sadeObj != null) {
+                            val active = sadeObj.bool("active")
+                            val phase = sadeObj.str("phase", "")
+                            Spacer(Modifier.height(10.dp))
+                            Surface(
+                                color = if (active) AppleOrange.copy(alpha = 0.12f) else AppleGreen.copy(alpha = 0.10f),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = if (active) {
+                                            "Sade Sati Active${if (phase.isNotBlank()) " ($phase)" else ""}"
+                                        } else {
+                                            "Sade Sati: Not Active"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (active) AppleOrange else AppleGreen
+                                    )
+                                    Text(
+                                        text = "Saturn vs Moon",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -593,6 +708,15 @@ fun KundliScreen(
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
+                                        val yogaInterp = chart.obj("interpretations")?.obj("yogas")?.str(rawName).orEmpty()
+                                        if (yogaInterp.isNotBlank()) {
+                                            Spacer(Modifier.height(3.dp))
+                                            Text(
+                                                text = yogaInterp,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f)
+                                            )
+                                        }
                                         if (i < limit - 1) {
                                             Spacer(Modifier.height(8.dp))
                                             HorizontalDivider(thickness = 0.5.dp)
@@ -624,12 +748,26 @@ fun KundliScreen(
                                         .split(" ")
                                         .filter { it.isNotBlank() }
                                         .joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
-                                    AppleKeyValueRow(
-                                        label = cleanDoshaLabel,
-                                        value = if (present) "Present" else "Absent",
-                                        valueColor = if (present) AppleRed else AppleGreen,
-                                        showDivider = idx < keys.size - 1
-                                    )
+                                    Column {
+                                        AppleKeyValueRow(
+                                            label = cleanDoshaLabel,
+                                            value = if (present) "Present" else "Absent",
+                                            valueColor = if (present) AppleRed else AppleGreen,
+                                            showDivider = false
+                                        )
+                                        val doshaInterp = chart.obj("interpretations")?.obj("doshas")?.str(k).orEmpty()
+                                        if (doshaInterp.isNotBlank()) {
+                                            Text(
+                                                text = doshaInterp,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.padding(bottom = 8.dp)
+                                            )
+                                        }
+                                        if (idx < keys.size - 1) {
+                                            HorizontalDivider(thickness = 0.5.dp)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -830,7 +968,20 @@ fun KundliScreen(
                         "· ${p.name}$retro$deg"
                     }
                 } else ""
-                Text(natalList + transitList, style = MaterialTheme.typography.bodyMedium)
+                val vargaHouseMeaning = chartJson?.obj("interpretations")
+                    ?.obj("house_meanings")
+                    ?.obj(selectedVarga)
+                    ?.str(hd.houseNumber.toString())
+                    ?.takeIf { it.isNotBlank() }
+                    ?: chartJson?.obj("interpretations")
+                        ?.obj("house_meanings")
+                        ?.obj("D1")
+                        ?.str(hd.houseNumber.toString())
+                        .orEmpty()
+                val plainWords = if (vargaHouseMeaning.isNotBlank()) {
+                    "\n\nIn $selectedVarga:\nHouse ${hd.houseNumber} (${hd.sign}) governs $vargaHouseMeaning"
+                } else ""
+                Text(natalList + transitList + plainWords, style = MaterialTheme.typography.bodyMedium)
             },
             confirmButton = {
                 TextButton(onClick = { inspectedHouse = null }) { Text("Done") }
@@ -894,8 +1045,51 @@ fun KundliScreen(
                         showDivider = false
                     )
                 }
+                val plInterp = chartJson?.obj("interpretations")?.obj("planets")?.obj(pName)
+                val summary = plInterp?.str("summary").orEmpty()
+                if (summary.isNotBlank()) {
+                    Spacer(Modifier.height(12.dp))
+                    Surface(
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Text(
+                                text = plInterp?.str("headline", "In Plain Words").orEmpty(),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = summary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            val mods = plInterp?.arr("modifiers")
+                            if (mods != null && mods.size() > 0) {
+                                Spacer(Modifier.height(6.dp))
+                                for (mi in 0 until mods.size()) {
+                                    Text(
+                                        text = "• ${mods[mi].asString}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
+    }
+
+    // 80/20 Interactive Story Walkthrough
+    if (showStoryWalkthrough && chartJson != null) {
+        ChartStoryWalkthrough(
+            chart = chartJson!!,
+            profile = activeProfile,
+            onDismiss = { showStoryWalkthrough = false }
+        )
     }
 
     // Saved Profiles Bottom Sheet

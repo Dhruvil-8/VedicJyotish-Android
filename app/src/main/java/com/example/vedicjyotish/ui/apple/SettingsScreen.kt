@@ -179,10 +179,18 @@ fun SettingsScreen(
                 Text("Default Chart Style", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(6.dp))
                 VedicSegmentedControl(
-                    options = listOf("North Indian", "South Indian"),
-                    selectedIndex = if (chartStyle.equals("South", true)) 1 else 0,
+                    options = listOf("North", "South", "East"),
+                    selectedIndex = when {
+                        chartStyle.equals("South", true) -> 1
+                        chartStyle.equals("East", true) -> 2
+                        else -> 0
+                    },
                     onOptionSelected = { idx ->
-                        val s = if (idx == 1) "South" else "North"
+                        val s = when (idx) {
+                            1 -> "South"
+                            2 -> "East"
+                            else -> "North"
+                        }
                         chartStyle = s
                         ProfileStore.setDefaultChartStyle(context, s)
                     },
@@ -196,13 +204,88 @@ fun SettingsScreen(
             AppleGroupedCard {
                 AppleKeyValueRow(label = "App Version", value = "1.0.0", singleLineValue = true)
                 AppleKeyValueRow(label = "Ephemeris", value = "Swiss Ephemeris", singleLineValue = true)
-                AppleKeyValueRow(label = "Privacy", value = "On-Device", valueColor = AppleGreen, showDivider = false, singleLineValue = true)
+                AppleKeyValueRow(label = "Privacy", value = "On-Device", valueColor = AppleGreen, showDivider = true, singleLineValue = true)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            runCatching {
+                                val intent = android.content.Intent(
+                                    android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse("https://github.com/Dhruvil-8/VedicJyotish-Android")
+                                )
+                                context.startActivity(intent)
+                            }
+                        }
+                        .padding(vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Source Code", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                    Text("GitHub ↗", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                }
 
                 Spacer(Modifier.height(12.dp))
+                val backupLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                    contract = androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
+                ) { uri ->
+                    if (uri != null) {
+                        runCatching {
+                            val profilesJson = com.google.gson.GsonBuilder().setPrettyPrinting().create()
+                                .toJson(ProfileStore.loadProfiles(context))
+                            context.contentResolver.openOutputStream(uri)?.use { out ->
+                                out.write(profilesJson.toByteArray(Charsets.UTF_8))
+                            }
+                            android.widget.Toast.makeText(context, "Profiles backed up!", android.widget.Toast.LENGTH_SHORT).show()
+                        }.onFailure {
+                            android.widget.Toast.makeText(context, "Backup failed: ${it.message}", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+                val restoreLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                    contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+                ) { uri ->
+                    if (uri != null) {
+                        runCatching {
+                            val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: return@runCatching
+                            val type = object : com.google.gson.reflect.TypeToken<List<com.example.vedicjyotish.data.astrology.SavedBirthProfile>>() {}.type
+                            val imported: List<com.example.vedicjyotish.data.astrology.SavedBirthProfile> =
+                                com.google.gson.Gson().fromJson(text, type)
+                            val existing = ProfileStore.loadProfiles(context)
+                            val merged = (existing + imported).distinctBy { it.id }
+                            ProfileStore.saveProfiles(context, merged)
+                            android.widget.Toast.makeText(context, "Imported ${imported.size} profile(s)!", android.widget.Toast.LENGTH_SHORT).show()
+                        }.onFailure {
+                            android.widget.Toast.makeText(context, "Restore failed: ${it.message}", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { backupLauncher.launch("vedic_jyotish_profiles.json") },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Backup Profiles")
+                    }
+                    OutlinedButton(
+                        onClick = { restoreLauncher.launch(arrayOf("application/json")) },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Restore")
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
                 OutlinedButton(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                         OfflineJyotishRepository.clearCaches()
+                        context.cacheDir.listFiles { f -> f.name.startsWith("chart_") && f.name.endsWith(".json") }
+                            ?.forEach { it.delete() }
                         cacheClearedBanner = true
                     },
                     modifier = Modifier.fillMaxWidth(),

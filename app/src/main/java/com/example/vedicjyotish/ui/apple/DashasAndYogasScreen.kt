@@ -289,6 +289,14 @@ fun DashasAndYogasScreen(
                                             ),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
+                                        val dashaInterp = chart.obj("interpretations")?.obj("dashas")?.str(lord).orEmpty()
+                                        if (dashaInterp.isNotBlank()) {
+                                            Text(
+                                                text = dashaInterp,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+                                            )
+                                        }
                                     }
                                     Icon(
                                         imageVector = if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
