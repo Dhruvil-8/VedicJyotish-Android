@@ -330,7 +330,38 @@ fun TodayVedicClockScreen(
 
             // 5-Limb Panchanga
             item(key = "panchanga") {
-                VedicSectionHeader("Panchanga")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    VedicSectionHeader("Panchanga", modifier = Modifier.weight(1f))
+                    TextButton(
+                        onClick = {
+                            val tithiObj = p.obj("tithi")
+                            val nakObj = p.obj("nakshatra")
+                            val kaala = p.obj("kaala_windows")
+                            fun fmtArr(a: com.google.gson.JsonArray?): String =
+                                if (a != null && a.size() >= 2) "${a[0].asString.take(5)} – ${a[1].asString.take(5)}" else "—"
+                            val msg = buildString {
+                                append("🕉️ Panchanga — ${p.str("date", "")} (${p.str("vara", "")}) • ${cityName.substringBefore(",")}\n")
+                                append("Tithi: ${tithiObj.str("paksha", "")} ${tithiObj.str("name", "—")} | Nakshatra: ${nakObj.str("name", "—")}\n")
+                                append("Sunrise: ${p.str("sunrise", "—").take(5)} | Sunset: ${p.str("sunset", "—").take(5)}\n")
+                                append("Rahu Kaal: ${fmtArr(kaala.arr("rahu_kaalam"))} | Abhijit: ${fmtArr(p.arr("abhijit_muhurta"))}")
+                            }
+                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, msg)
+                            }
+                            runCatching { context.startActivity(Intent.createChooser(sendIntent, "Share Today's Panchang")) }
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
+                    ) {
+                        Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Share", fontSize = 12.sp)
+                    }
+                }
                 AppleGroupedCard {
                     val tithiObj = p.obj("tithi")
                     val nakObj = p.obj("nakshatra")
@@ -527,6 +558,18 @@ fun TodayVedicClockScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         } else {
+                            fun parseHmToMin(hm: String): Double? {
+                                val parts = hm.trim().split(":")
+                                val h = parts.getOrNull(0)?.toIntOrNull() ?: return null
+                                val m = parts.getOrNull(1)?.toIntOrNull() ?: return null
+                                return h * 60.0 + m
+                            }
+                            fun isSlotLive(sHm: String, eHm: String): Boolean {
+                                val s = parseHmToMin(sHm) ?: return false
+                                val e = parseHmToMin(eHm) ?: return false
+                                return if (s <= e) nowMinSinceMidnight >= s && nowMinSinceMidnight < e
+                                else nowMinSinceMidnight >= s || nowMinSinceMidnight < e
+                            }
                             val maxShow = minOf(rows.size, 16)
                             for (i in 0 until maxShow) {
                                 val (periodTag, row) = rows[i]
@@ -535,6 +578,7 @@ fun TodayVedicClockScreen(
                                 val sTime = row.str("start", "").take(5)
                                 val eTime = row.str("end", "").take(5)
                                 val timeRange = "$sTime – $eTime"
+                                val isNow = isSlotLive(sTime, eTime)
                                 val isGood = quality.contains("good", true) ||
                                     quality.contains("shubha", true) ||
                                     quality.contains("amrit", true) ||
@@ -562,7 +606,16 @@ fun TodayVedicClockScreen(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(vertical = 10.dp),
+                                            .then(
+                                                if (isNow) {
+                                                    Modifier
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                                        .padding(horizontal = 8.dp, vertical = 10.dp)
+                                                } else {
+                                                    Modifier.padding(vertical = 10.dp)
+                                                }
+                                            ),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
@@ -572,8 +625,10 @@ fun TodayVedicClockScreen(
                                         ) {
                                             Text(
                                                 text = "$prefix$name",
-                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                                color = MaterialTheme.colorScheme.onSurface,
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    fontWeight = if (isNow) FontWeight.Bold else FontWeight.Medium
+                                                ),
+                                                color = if (isNow) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -587,10 +642,10 @@ fun TodayVedicClockScreen(
                                             maxLines = 1,
                                             softWrap = false,
                                             style = MaterialTheme.typography.bodyMedium.copy(
-                                                fontWeight = FontWeight.SemiBold,
+                                                fontWeight = if (isNow) FontWeight.Bold else FontWeight.SemiBold,
                                                 fontFeatureSettings = "tnum"
                                             ),
-                                            color = badgeColor
+                                            color = if (isNow) MaterialTheme.colorScheme.primary else badgeColor
                                         )
                                     }
                                     if (i < maxShow - 1) {
@@ -641,6 +696,13 @@ fun TodayVedicClockScreen(
                     lon = selected.lon,
                     tz = estTz
                 )
+                ProfileStore.addRecentCity(
+                    context = context,
+                    name = selected.name,
+                    lat = selected.lat,
+                    lon = selected.lon,
+                    tz = estTz
+                )
                 locationState = Triple(selected.name, estTz, selected.lat to selected.lon)
                 showLocationSheet = false
                 // Refresh Home Screen Widget immediately
@@ -682,15 +744,8 @@ private fun VedicClockHeroCard(
     }
 
     val vt = panchanga.obj("vedic_time")
-    val nowCal = remember(nowMillis) {
-        Calendar.getInstance().apply { timeInMillis = nowMillis }
-    }
-    val nowMinSinceMidnight = remember(nowMillis) {
-        nowCal.get(Calendar.HOUR_OF_DAY) * 60.0 +
-            nowCal.get(Calendar.MINUTE) +
-            nowCal.get(Calendar.SECOND) / 60.0 +
-            nowCal.get(Calendar.MILLISECOND) / 60000.0
-    }
+    val localOffsetMs = remember { java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()).toLong() }
+    val nowMinSinceMidnight = ((nowMillis + localOffsetMs) % 86400000L) / 60000.0
     val sunriseMin = remember(panchanga, timeline) {
         timeline?.sunriseMin ?: run {
             val parts = panchanga.str("sunrise", "06:00:00").split(":")
@@ -826,6 +881,7 @@ fun OfflineCityPickerSheet(
     onSelect: (com.example.vedicjyotish.data.models.CityResult) -> Unit
 ) {
     val context = LocalContext.current
+    val recentCities = remember { ProfileStore.getRecentCities(context) }
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf(OfflineLocationHelper.searchOffline("")) }
     var showManual by remember { mutableStateOf(false) }
@@ -966,6 +1022,34 @@ fun OfflineCityPickerSheet(
             }
 
             Spacer(modifier = Modifier.height(10.dp))
+            if (recentCities.isNotEmpty() && query.isBlank()) {
+                Text(
+                    text = "Recent Cities",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                androidx.compose.foundation.lazy.LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(recentCities, key = { it.name }) { rc ->
+                        AssistChip(
+                            onClick = {
+                                onSelect(
+                                    com.example.vedicjyotish.data.models.CityResult(
+                                        name = rc.name,
+                                        lat = rc.lat,
+                                        lon = rc.lon,
+                                        tz = rc.tz
+                                    )
+                                )
+                            },
+                            label = { Text(rc.name.substringBefore(","), maxLines = 1) }
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+            }
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },

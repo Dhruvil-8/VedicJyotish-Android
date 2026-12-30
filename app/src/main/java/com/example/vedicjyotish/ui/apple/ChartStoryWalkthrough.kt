@@ -1,6 +1,7 @@
 package com.example.vedicjyotish.ui.apple
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -23,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -503,6 +505,24 @@ fun ChartStoryWalkthrough(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
+                        .pointerInput(slides.size) {
+                            detectTapGestures { offset ->
+                                val isLeft = offset.x < size.width * 0.35f
+                                scope.launch {
+                                    if (isLeft) {
+                                        if (pagerState.currentPage > 0) {
+                                            pagerState.animateScrollToPage(pagerState.currentPage - 1)
+                                        }
+                                    } else {
+                                        if (pagerState.currentPage < slides.lastIndex) {
+                                            pagerState.animateScrollToPage(pagerState.currentPage + 1)
+                                        } else {
+                                            onDismiss()
+                                        }
+                                    }
+                                }
+                            }
+                        }
                 ) { page ->
                     val s = slides[page]
                     Column(

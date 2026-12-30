@@ -5,8 +5,10 @@
     @com.google.gson.annotations.SerializedName <fields>;
 }
 
-# Keep our API data models from being obfuscated or removed
+# Keep our API data models and Gson-persisted profile/city classes from being obfuscated
 -keep class com.example.vedicjyotish.data.models.** { *; }
+-keep class com.example.vedicjyotish.data.astrology.SavedBirthProfile { *; }
+-keep class com.example.vedicjyotish.data.astrology.ProfileStore$RecentCity { *; }
 
 # Keep UniFFI & JNA bindings for libjyotish_ffi.so
 -keep class uniffi.jyotish_ffi.** { *; }

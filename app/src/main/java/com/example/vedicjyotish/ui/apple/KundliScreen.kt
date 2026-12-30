@@ -73,12 +73,14 @@ fun KundliScreen(
     LaunchedEffect(activeProfile, profileConfig) {
         val cacheKey = "chart_${activeProfile.id}_${profileConfig.hashCode()}.json"
         val cacheFile = java.io.File(context.cacheDir, cacheKey)
-        // Instant launch: show cached chart immediately while refreshing in background
-        val cachedObj = runCatching {
-            if (cacheFile.exists()) {
-                com.google.gson.JsonParser.parseString(cacheFile.readText()).asJsonObject
-            } else null
-        }.getOrNull()
+        // Instant launch: read & parse cached chart on Dispatchers.IO so UI stays smooth
+        val cachedObj = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                if (cacheFile.exists()) {
+                    com.google.gson.JsonParser.parseString(cacheFile.readText()).asJsonObject
+                } else null
+            }.getOrNull()
+        }
         if (cachedObj != null) {
             chartJson = cachedObj
             isLoading = false
@@ -91,7 +93,9 @@ fun KundliScreen(
             val birth = activeProfile.toBirthInput()
             val c = OfflineJyotishRepository.computeChartComplete(context, birth, profileConfig)
             chartJson = c
-            runCatching { cacheFile.writeText(c.toString()) }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { cacheFile.writeText(c.toString()) }
+            }
             val prefs = context.getSharedPreferences("vedic_story_prefs", android.content.Context.MODE_PRIVATE)
             val seenKey = "seen_${activeProfile.id}"
             if (!prefs.getBoolean(seenKey, false)) {

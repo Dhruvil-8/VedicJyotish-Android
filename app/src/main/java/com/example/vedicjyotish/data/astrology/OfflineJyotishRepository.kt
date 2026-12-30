@@ -57,11 +57,21 @@ object OfflineJyotishRepository {
     private val engineCache = ConcurrentHashMap<String, JyotishEngine>()
 
     // Bounded in-memory caches for the heaviest computations. Returning to a
-    // previously viewed chart/dasha is then instant instead of re-running the
-    // full Swiss Ephemeris pipeline. Cleared wholesale when it grows.
-    private const val CACHE_LIMIT = 12
-    private val chartCache = LinkedHashMap<String, JsonObject>(8, 0.75f, false)
-    private val dashaCache = LinkedHashMap<String, JsonObject>(8, 0.75f, false)
+    // previously viewed chart/dasha is instant while keeping RAM usage low.
+    private const val CACHE_LIMIT = 4
+    private const val CALENDAR_CACHE_LIMIT = 6
+    private val chartCache = object : LinkedHashMap<String, JsonObject>(4, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, JsonObject>?): Boolean =
+            size > CACHE_LIMIT
+    }
+    private val dashaCache = object : LinkedHashMap<String, JsonObject>(4, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, JsonObject>?): Boolean =
+            size > CACHE_LIMIT
+    }
+    private val calendarCache = object : LinkedHashMap<String, JsonObject>(6, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, JsonObject>?): Boolean =
+            size > CALENDAR_CACHE_LIMIT
+    }
     private val cacheLock = Any()
 
     private fun cacheGet(cache: MutableMap<String, JsonObject>, key: String): JsonObject? =
@@ -69,7 +79,6 @@ object OfflineJyotishRepository {
 
     private fun cachePut(cache: MutableMap<String, JsonObject>, key: String, value: JsonObject) =
         synchronized(cacheLock) {
-            if (cache.size >= CACHE_LIMIT) cache.clear()
             cache[key] = value
         }
 
@@ -77,6 +86,7 @@ object OfflineJyotishRepository {
         synchronized(cacheLock) {
             chartCache.clear()
             dashaCache.clear()
+            calendarCache.clear()
         }
     }
 
@@ -319,6 +329,49 @@ object OfflineJyotishRepository {
         val raw = getEngine(context, profile.ayanamsa, profile.nodeType)
             .dispatch("chart/tajaka", gson.toJson(req))
         JsonParser.parseString(raw).asJsonObject
+    }
+
+    suspend fun computeCalendarMonth(
+        context: Context,
+        year: Int,
+        month: Int,
+        lat: Double,
+        lon: Double,
+        tz: Double,
+        tradition: String = "amanta",
+        riseSetMode: String = "apparent"
+    ): JsonObject = withContext(Dispatchers.Default) {
+        val latKey = String.format(Locale.US, "%.2f", lat)
+        val lonKey = String.format(Locale.US, "%.2f", lon)
+        val key = "$year-$month-$tradition-$riseSetMode-$latKey-$lonKey-$tz"
+        cacheGet(calendarCache, key)?.let { return@withContext it }
+
+        // Check persistent disk cache first for instant repeat opens
+        val cacheFile = File(context.applicationContext.cacheDir, "cal_${key.replace(Regex("[^a-zA-Z0-9_-]"), "_")}.json")
+        if (cacheFile.exists()) {
+            val cached = runCatching {
+                JsonParser.parseString(cacheFile.readText()).asJsonObject
+            }.getOrNull()
+            if (cached != null) {
+                cachePut(calendarCache, key, cached)
+                return@withContext cached
+            }
+        }
+
+        val req = mapOf(
+            "year" to year,
+            "month" to month,
+            "lat" to lat,
+            "lon" to lon,
+            "timezone_offset_hours" to tz,
+            "tradition" to tradition,
+            "rise_set_mode" to riseSetMode
+        )
+        val raw = getEngine(context).dispatch("chart/calendar", gson.toJson(req))
+        val parsed = JsonParser.parseString(raw).asJsonObject
+        cachePut(calendarCache, key, parsed)
+        runCatching { cacheFile.writeText(raw) }
+        parsed
     }
 
     suspend fun computeFestivals(

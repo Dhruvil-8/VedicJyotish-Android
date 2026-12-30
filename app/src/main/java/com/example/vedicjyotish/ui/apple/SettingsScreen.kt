@@ -22,19 +22,27 @@ import com.example.vedicjyotish.data.astrology.OfflineJyotishRepository
 import com.example.vedicjyotish.data.astrology.OfflineProfileConfig
 import com.example.vedicjyotish.data.astrology.ProfileStore
 import com.example.vedicjyotish.theme.*
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
     profileConfig: OfflineProfileConfig,
     onConfigChanged: (OfflineProfileConfig) -> Unit,
+    fontScaleMode: String = "normal",
+    onFontScaleChanged: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val installedVersion = remember { AppUpdateHelper.installedVersionName(context) }
     val engineVer = remember { OfflineJyotishRepository.engineVersion(context) }
     var showAyanamsaDialog by remember { mutableStateOf(false) }
     var chartStyle by remember { mutableStateOf(ProfileStore.getDefaultChartStyle(context)) }
     var cacheClearedBanner by remember { mutableStateOf(false) }
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+    var updateInfo by remember { mutableStateOf<AppUpdateHelper.UpdateInfo?>(null) }
+    var updateError by remember { mutableStateOf<String?>(null) }
 
     fun applyConfig(updated: OfflineProfileConfig) {
         OfflineJyotishRepository.clearCaches()
@@ -56,10 +64,31 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onBackground
             )
             Text(
-                text = "Classical Vedic calculation preferences",
+                text = "Display & classical Vedic calculation preferences",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+
+        item {
+            VedicSectionHeader("Display")
+            AppleGroupedCard {
+                Text(
+                    "Readable Text Size",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(6.dp))
+                VedicSegmentedControl(
+                    options = listOf("Normal", "Large"),
+                    selectedIndex = if (fontScaleMode == "large") 1 else 0,
+                    onOptionSelected = { idx ->
+                        haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        onFontScaleChanged(if (idx == 1) "large" else "normal")
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
 
         item {
@@ -202,7 +231,7 @@ fun SettingsScreen(
         item {
             VedicSectionHeader("App & Data")
             AppleGroupedCard {
-                AppleKeyValueRow(label = "App Version", value = "1.0.1", singleLineValue = true)
+                AppleKeyValueRow(label = "App Version", value = installedVersion, singleLineValue = true)
                 AppleKeyValueRow(label = "Ephemeris", value = "Swiss Ephemeris", singleLineValue = true)
                 AppleKeyValueRow(label = "Privacy", value = "On-Device", valueColor = AppleGreen, showDivider = true, singleLineValue = true)
                 Row(
@@ -282,10 +311,38 @@ fun SettingsScreen(
                 Spacer(Modifier.height(8.dp))
                 OutlinedButton(
                     onClick = {
+                        if (isCheckingUpdate) return@OutlinedButton
+                        haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        isCheckingUpdate = true
+                        updateError = null
+                        scope.launch {
+                            AppUpdateHelper.checkForUpdate(context)
+                                .onSuccess { info -> updateInfo = info }
+                                .onFailure { err -> updateError = err.message ?: "Could not check for updates" }
+                            isCheckingUpdate = false
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(if (isCheckingUpdate) "Checking…" else "Check for Updates")
+                }
+                if (updateError != null) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = updateError ?: "",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AppleOrange
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                         OfflineJyotishRepository.clearCaches()
-                        context.cacheDir.listFiles { f -> f.name.startsWith("chart_") && f.name.endsWith(".json") }
-                            ?.forEach { it.delete() }
+                        context.cacheDir.listFiles { f ->
+                            (f.name.startsWith("chart_") || f.name.startsWith("cal_")) && f.name.endsWith(".json")
+                        }?.forEach { it.delete() }
                         cacheClearedBanner = true
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -342,6 +399,53 @@ fun SettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showAyanamsaDialog = false }) { Text("Close") }
+            }
+        )
+    }
+
+    updateInfo?.let { info ->
+        AlertDialog(
+            onDismissRequest = { updateInfo = null },
+            title = {
+                Text(
+                    if (info.isUpdateAvailable) "Update Available (v${info.latestVersion})"
+                    else "You're Up to Date"
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = if (info.isUpdateAvailable) {
+                            "Installed: v${info.currentVersion} → Latest: v${info.latestVersion}\n\n" +
+                                "Installing over the existing app keeps your saved charts, language, and settings intact."
+                        } else {
+                            "Installed version v${info.currentVersion} is the latest release."
+                        },
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    if (info.isUpdateAvailable && info.releaseNotes.isNotBlank()) {
+                        Text(
+                            text = info.releaseNotes,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                if (info.isUpdateAvailable) {
+                    TextButton(onClick = {
+                        AppUpdateHelper.openDownload(context, info.downloadUrl)
+                        updateInfo = null
+                    }) { Text("Download Update") }
+                } else {
+                    TextButton(onClick = { updateInfo = null }) { Text("Close") }
+                }
+            },
+            dismissButton = {
+                if (info.isUpdateAvailable) {
+                    TextButton(onClick = { updateInfo = null }) { Text("Close") }
+                }
             }
         )
     }

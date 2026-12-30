@@ -41,6 +41,17 @@ object ProfileStore {
     private const val KEY_CLOCK_LON = "birth_lon"
     private const val KEY_CLOCK_TZ = "birth_tz"
     private const val KEY_ONBOARDING_DONE = "pref_onboarding_done"
+    private const val KEY_FONT_SCALE_MODE = "pref_font_scale_mode"
+    private const val KEY_CALENDAR_TRADITION = "pref_calendar_tradition"
+    private const val KEY_RECENT_CITIES = "pref_recent_cities"
+    private const val KEY_LAST_VERSION_CODE = "pref_last_version_code"
+
+    data class RecentCity(
+        val name: String,
+        val lat: Double,
+        val lon: Double,
+        val tz: Double
+    )
 
     private val gson = Gson()
 
@@ -147,5 +158,52 @@ object ProfileStore {
 
     fun setOnboardingCompleted(context: Context, done: Boolean = true) {
         prefs(context).edit().putBoolean(KEY_ONBOARDING_DONE, done).apply()
+    }
+
+    fun getFontScaleMode(context: Context): String =
+        prefs(context).getString(KEY_FONT_SCALE_MODE, "normal") ?: "normal"
+
+    fun setFontScaleMode(context: Context, mode: String) {
+        prefs(context).edit().putString(KEY_FONT_SCALE_MODE, mode).apply()
+    }
+
+    fun getCalendarTradition(context: Context): String =
+        prefs(context).getString(KEY_CALENDAR_TRADITION, "amanta") ?: "amanta"
+
+    fun setCalendarTradition(context: Context, tradition: String) {
+        prefs(context).edit().putString(KEY_CALENDAR_TRADITION, tradition).apply()
+    }
+
+    fun getRecentCities(context: Context): List<RecentCity> {
+        val raw = prefs(context).getString(KEY_RECENT_CITIES, null) ?: return emptyList()
+        return runCatching {
+            val type = object : TypeToken<List<RecentCity>>() {}.type
+            gson.fromJson<List<RecentCity>>(raw, type) ?: emptyList()
+        }.getOrDefault(emptyList())
+    }
+
+    fun addRecentCity(context: Context, name: String, lat: Double, lon: Double, tz: Double) {
+        val existing = getRecentCities(context).filterNot { it.name.equals(name, ignoreCase = true) }
+        val updated = (listOf(RecentCity(name, lat, lon, tz)) + existing).take(6)
+        prefs(context).edit().putString(KEY_RECENT_CITIES, gson.toJson(updated)).apply()
+    }
+
+    /**
+     * Runs once after an in-place APK upgrade: wipes only disposable calculation
+     * caches (`chart_*.json`, `cal_*.json`) so old serialized JSON never crashes
+     * a newer app version. Saved profiles, language, and preferences are preserved.
+     */
+    fun runUpgradeMigrationIfNeeded(context: Context, currentVersionCode: Long) {
+        val p = prefs(context)
+        val lastCode = p.getLong(KEY_LAST_VERSION_CODE, -1L)
+        if (lastCode != currentVersionCode) {
+            runCatching {
+                OfflineJyotishRepository.clearCaches()
+                context.applicationContext.cacheDir.listFiles { f ->
+                    (f.name.startsWith("chart_") || f.name.startsWith("cal_")) && f.name.endsWith(".json")
+                }?.forEach { it.delete() }
+            }
+            p.edit().putLong(KEY_LAST_VERSION_CODE, currentVersionCode).apply()
+        }
     }
 }
